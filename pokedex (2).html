@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#b3202c">
+<link rel="icon" href="icon-192.png">
+<title>My Pokédex</title>
+<style>
+:root{--bg:#eef2f3;--card:#fff;--ink:#14232b;--line:#c5d0d5;--red:#b3202c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a20;--card:#1a2830;--ink:#e8f0f2;--line:#34474f;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--red);color:#fff;padding:14px 16px;display:flex;gap:12px;align-items:center}
+header span{width:36px;height:36px;border-radius:50%;background:#49b6e8;border:4px solid #fff}
+h1{font-size:1.3rem;margin:0}
+main{max-width:800px;margin:auto;padding:14px}
+input,button,.btn{font:inherit;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+button,.btn{cursor:pointer}
+input{width:100%}
+header{position:sticky;top:0;z-index:2;padding-top:calc(14px + env(safe-area-inset-top))}
+#menuBtn{margin-left:auto;background:none;border:0;color:#fff;font-size:1.7rem;min-width:48px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{display:flex;align-items:center;justify-content:center}
+.primary{grid-column:1/-1;background:var(--red);color:#fff;border:0;font-weight:700;min-height:56px}
+#preview{display:block;margin:10px auto;max-width:100%;max-height:220px;border-radius:12px}
+#status{min-height:1.4em;text-align:center}
+#search{margin-bottom:10px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+#grid button{display:flex;flex-direction:column;align-items:center;text-transform:capitalize;font-size:.85rem;padding:8px;overflow-wrap:anywhere}
+#grid img{width:80px;height:80px}
+#camera{position:fixed;inset:0;z-index:10;background:#000}
+#video{width:100%;height:100%;object-fit:cover}
+#closeCam{position:absolute;top:calc(14px + env(safe-area-inset-top));left:14px;width:48px;border-radius:50%;background:#0008;color:#fff;border:0}
+#snap{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:80px;height:80px;border-radius:50%;background:#fff;color:#000;border:6px solid var(--red);display:grid;place-items:center}
+#menu{margin:0 0 0 auto;height:100%;max-height:100%;width:min(320px,85vw);border:0;border-radius:16px 0 0 16px}
+#menu summary{padding:14px 0;font-weight:700}
+#menu form button{width:100%}
+.forms{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
+.forms button{text-transform:capitalize}
+.forms [aria-pressed=true]{background:var(--red);color:#fff}
+#dlg{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:100%;max-height:100%;border:0;border-radius:0;background:var(--bg);text-align:center}
+#dlg .stat{text-align:left}
+.swipe{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+.swipe figure{flex:0 0 100%;margin:0;scroll-snap-align:center;scroll-snap-stop:always}
+.swipe img{width:min(300px,80%)}
+.hint{font-size:.85rem;opacity:.7}
+#back{position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;z-index:3;width:48px;height:48px;padding:0;border-radius:50%;display:grid;place-items:center}
+#info{padding-top:44px}
+.swipe{scrollbar-width:none}
+.swipe::-webkit-scrollbar{display:none}
+::backdrop{background:#0008}
+dialog{width:min(440px,94vw);border:2px solid var(--red);border-radius:14px;background:var(--card);color:var(--ink)}
+dialog img{display:block;margin:auto;width:200px;max-width:100%}
+h2{text-transform:capitalize;margin:4px 0}
+.stat{display:grid;grid-template-columns:120px 34px 1fr;gap:6px;text-transform:capitalize;font-size:.9rem}
+.stat i{background:var(--red);height:8px;border-radius:4px;align-self:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><span></span><h1>My Pokédex</h1><button id="menuBtn" aria-label="Menu">☰</button></header>
+<dialog id="menu">
+  <form method="dialog"><button>Close menu</button></form>
+  <details id="settings">
+    <summary>API key</summary>
+    <input type="password" id="key" placeholder="Paste Gemini API key">
+    <p><a href="https://aistudio.google.com/apikey" target="_blank" style="color:inherit">Get a free key</a>. It saves on this device.</p>
+  </details>
+</dialog>
+<div id="camera" hidden>
+  <video id="video" autoplay playsinline muted></video>
+  <button id="closeCam" aria-label="Close camera">✕</button>
+  <button id="snap" aria-label="Scan"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button>
+</div>
+<main>
+  <div class="row">
+    <button id="openCam" class="primary">Open camera</button>
+    <label class="btn">Take photo<input type="file" id="shot" accept="image/*" capture="environment" hidden></label>
+    <label class="btn">Upload image<input type="file" id="file" accept="image/*" hidden></label>
+  </div>
+  <img id="preview" alt="Your photo" hidden>
+  <p id="status" role="status"></p>
+  <input type="search" id="search" placeholder="Search by name or number">
+  <div id="grid">Loading Pokémon…</div>
+</main>
+<dialog id="dlg"><form method="dialog"><button id="back" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button></form><div id="info"></div></dialog>
+
+<script>
+const API = "https://pokeapi.co/api/v2";
+const IMG = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
+// If scanning stops working, put a newer model name first
+const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+const $ = id => document.getElementById(id);
+const clean = s => s.toLowerCase().replace("♀","f").replace("♂","m").replace(/[^a-z0-9]/g,"");
+const say = msg => $("status").textContent = msg;
+let all = [], stream;
+
+// 1. Load the list of every Pokémon
+async function loadList(){
+  try{
+    const data = await (await fetch(API + "/pokemon-species?limit=2000")).json();
+    all = data.results.map((p,i) => ({id:i+1, name:p.name}));
+    show(all);
+  }catch(e){ $("grid").textContent = "Couldn't load the list. Check your internet, then refresh."; }
+}
+function show(list){
+  $("grid").replaceChildren(...list.map(p => {
+    const b = document.createElement("button");
+    b.innerHTML = `<img loading="lazy" src="${IMG}${p.id}.png" alt="">#${p.id}<br>${p.name}`;
+    b.onclick = () => details(p.id);
+    return b;
+  }));
+  if(!list.length) $("grid").textContent = "No Pokémon match that search.";
+}
+$("search").oninput = e => {
+  const q = e.target.value.trim().toLowerCase();
+  show(all.filter(p => p.name.includes(q) || String(p.id) === q));
+};
+
+// 2. Show one Pokémon's data, including its forms
+const label = (name, base) => name.replace(base,"").replace(/-/g," ").trim().replace("gmax","gigantamax") || "normal";
+let request = 0;
+async function details(id, want){
+  const mine = ++request;
+  $("info").textContent = "Loading…";
+  if(!$("dlg").open){ history.pushState({detail:true}, ""); $("dlg").showModal(); }
+  $("dlg").scrollTop = 0;
+  try{
+    const s = await (await fetch(`${API}/pokemon-species/${id}`)).json();
+    const forms = s.varieties;
+    const about = s.flavor_text_entries.find(f => f.language.name === "en");
+    let female = false, look = null, p;
+    function draw(){
+      const art = p.sprites.other["official-artwork"];
+      const hasFemale = !look && p.sprites.front_female;
+      const sp = look || p.sprites;
+      const art_ = shiny => female && hasFemale ? (shiny ? sp.front_shiny_female : sp.front_female)
+        : look ? (shiny ? sp.front_shiny : sp.front_default)
+        : shiny ? art.front_shiny || sp.front_shiny : art.front_default || sp.front_default;
+      const slides = [["Normal", art_(false)], ["✨ Shiny", art_(true)]].filter(x => x[1]);
+      $("info").innerHTML = `
+        <h2>#${id} ${s.name}</h2>
+        <div class="forms">${forms.map((f,i) => `<button data-i="${i}" aria-pressed="${f.pokemon.name === p.name}">${label(f.is_default ? s.name : f.pokemon.name, s.name)}</button>`).join("")}</div>
+        ${slides.length ? `<div class="swipe">${slides.map(([t,u]) => `<figure><img src="${u}" alt="${t} ${s.name}"><figcaption>${t}</figcaption></figure>`).join("")}</div>${slides.length > 1 ? `<p class="hint">Swipe the picture ↔</p>` : ""}` : "<p>No picture available for this one yet.</p>"}
+        <div class="forms">${hasFemale ? `<button id="female" aria-pressed="${female}">♀ Female</button>` : ""}</div>
+        ${p.forms.length > 1 ? `<div class="forms">${p.forms.map((f,i) => `<button data-look="${i}">${f.name.replace(s.name + "-","").replace(/-/g," ")}</button>`).join("")}</div>` : ""}
+        <p><b>Type:</b> ${p.types.map(t => t.type.name).join(", ")}<br>
+        <b>Height:</b> ${p.height/10} m<br><b>Weight:</b> ${p.weight/10} kg<br>
+        <b>Abilities:</b> ${p.abilities.map(a => a.ability.name).join(", ") || "not listed"}</p>
+        <p>${about ? about.flavor_text.replace(/\s/g," ") : ""}</p>
+        ${p.stats.map(x => `<div class="stat">${x.stat.name.replace("-"," ")}<b>${x.base_stat}</b><i style="width:${x.base_stat/2.55}%"></i></div>`).join("")}`;
+            if($("female")) $("female").onclick = () => { female = !female; draw(); };
+      $("info").querySelectorAll("[data-look]").forEach(b => b.onclick = async () => {
+        try{
+          const f = await (await fetch(p.forms[b.dataset.look].url)).json();
+          if(mine !== request) return;
+          look = f.sprites; draw();
+        }catch(e){ say("Couldn't load that style."); }
+      });
+      $("info").querySelectorAll("[data-i]").forEach(b => b.onclick = () => load(forms[b.dataset.i]));
+    }
+    async function load(f){
+      const next = await (await fetch(f.pokemon.url)).json();
+      if(mine !== request) return;
+      p = next; look = null; female = false; draw();
+    }
+    const match = want && want !== "normal" && forms.find(f => !f.is_default && f.pokemon.name.includes("-" + want));
+    await load(match || forms.find(f => f.is_default));
+  }catch(e){ if(mine === request) $("info").textContent = "Couldn't load this Pokémon. Close and try again."; }
+}
+
+// The phone's back button closes the Pokémon page
+$("dlg").onclose = () => { if(history.state?.detail) history.back(); };
+window.onpopstate = () => { if($("dlg").open) $("dlg").close(); };
+
+// 3. Full-screen camera
+let wanted = false;
+function stopCam(){
+  wanted = false;
+  if(stream) stream.getTracks().forEach(t => t.stop());
+  $("camera").hidden = true;
+  document.body.style.overflow = "";
+}
+$("openCam").onclick = async () => {
+  stopCam();
+  wanted = true;
+  $("camera").hidden = false;
+  document.body.style.overflow = "hidden";
+  try{
+    const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    if(!wanted) return s.getTracks().forEach(t => t.stop());
+    stream = s;
+    $("video").srcObject = s;
+  }catch(e){ stopCam(); say("Camera unavailable. Allow camera access or use \"Take photo\"."); }
+};
+$("closeCam").onclick = stopCam;
+$("menuBtn").onclick = () => $("menu").showModal();
+$("snap").onclick = () => {
+  const v = $("video");
+  if(!v.videoWidth) return;
+  scan(v, v.videoWidth, v.videoHeight);
+  stopCam();
+};
+$("file").onchange = $("shot").onchange = e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const img = new Image();
+  img.onload = () => { stopCam(); scan(img, img.width, img.height); };
+  img.onerror = () => say("That file isn't a readable image. Try a JPG or PNG.");
+  img.src = URL.createObjectURL(f);
+  e.target.value = "";
+};
+
+// 4. Identify the photo with Gemini
+async function scan(source, w, h){
+  const c = document.createElement("canvas");
+  const k = Math.min(1, 800 / Math.max(w,h));
+  c.width = w*k; c.height = h*k;
+  c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", .85);
+  $("preview").src = url; $("preview").hidden = false;
+
+  const key = $("key").value.trim();
+  if(!key){ $("settings").open = true; $("menu").showModal(); return say("Add your API key in the menu, then scan again."); }
+  say("Scanning…");
+  const body = JSON.stringify({contents:[{parts:[
+    {text:"Which Pokémon is in this image? Reply only as name|form. name is the English species name. form is one of: normal, mega, mega-x, mega-y, alola, galar, hisui, paldea, gmax, or another form name such as unbound. If there is no Pokémon, reply NONE."},
+    {inline_data:{mime_type:"image/jpeg", data:url.split(",")[1]}}
+  ]}]});
+  try{
+    let res, data;
+    for(const m of MODELS){
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+        {method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":key}, body});
+      data = await res.json();
+      if(res.status !== 404) break;
+    }
+    if(!res.ok) return say("Scan failed: " + (data.error?.message || res.status));
+    const answer = data.candidates[0].content.parts.map(p => p.text || "").join("").trim();
+    const [name, form] = answer.split("|");
+    const found = all.find(p => clean(p.name) === clean(name));
+    if(!found) return say("No match. Try a clearer, closer photo.");
+    say("It looks like " + found.name + "!");
+    details(found.id, (form || "").trim().toLowerCase());
+  }catch(e){ say("Scan failed. Check your internet and try again."); }
+}
+
+// Remember the key on this device
+try{ $("key").value = localStorage.getItem("gkey") || ""; }catch(e){}
+$("key").onchange = e => { try{ localStorage.setItem("gkey", e.target.value.trim()); }catch(err){} };
+loadList();
+</script>
+</body>
+</html>
