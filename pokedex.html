@@ -77,8 +77,7 @@ h2{text-transform:capitalize;margin:4px 0}
 <main>
   <div class="row">
     <button id="openCam" class="primary">Open camera</button>
-    <label class="btn">Take photo<input type="file" id="shot" accept="image/*" capture="environment" hidden></label>
-    <label class="btn">Upload image<input type="file" id="file" accept="image/*" hidden></label>
+    <label class="btn" style="grid-column:1/-1">Upload image<input type="file" id="file" accept="image/*" hidden></label>
   </div>
   <img id="preview" alt="Your photo" hidden>
   <p id="status" role="status"></p>
@@ -122,7 +121,7 @@ $("search").oninput = e => {
 // 2. Show one Pokémon's data, including its forms
 const label = (name, base) => name.replace(base,"").replace(/-/g," ").trim().replace("gmax","gigantamax") || "normal";
 let request = 0;
-async function details(id, want){
+async function details(id, want, voice){
   const mine = ++request;
   $("info").textContent = "Loading…";
   if(!$("dlg").open){ history.pushState({detail:true}, ""); $("dlg").showModal(); }
@@ -168,12 +167,29 @@ async function details(id, want){
     }
     const match = want && want !== "normal" && forms.find(f => !f.is_default && f.pokemon.name.includes("-" + want));
     await load(match || forms.find(f => f.is_default));
+    if(voice && mine === request && $("dlg").open) readOut(s, p);
   }catch(e){ if(mine === request) $("info").textContent = "Couldn't load this Pokémon. Close and try again."; }
 }
 
 // The phone's back button closes the Pokémon page
-$("dlg").onclose = () => { if(history.state?.detail) history.back(); };
+$("dlg").onclose = () => { window.speechSynthesis?.cancel(); if(history.state?.detail) history.back(); };
 window.onpopstate = () => { if($("dlg").open) $("dlg").close(); };
+
+// Voice: only used after a camera scan
+const words = t => t.replace(/-/g, " ");
+function readOut(s, p){
+  if(!window.speechSynthesis) return;
+  const genus = s.genera.find(g => g.language.name === "en");
+  const entry = s.flavor_text_entries.find(f => f.language.name === "en");
+  const parts = [words(p.name), genus ? "the " + genus.genus : "",
+    p.types.map(t => t.type.name).join(" and ") + " type",
+    s.evolves_from_species ? "The evolved form of " + words(s.evolves_from_species.name) : "",
+    entry ? entry.flavor_text.replace(/\s+/g, " ") : ""];
+  const u = new SpeechSynthesisUtterance(parts.filter(Boolean).join(". "));
+  u.lang = "en-US"; u.rate = .95;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
 
 // 3. Full-screen camera
 let wanted = false;
@@ -193,17 +209,19 @@ $("openCam").onclick = async () => {
     if(!wanted) return s.getTracks().forEach(t => t.stop());
     stream = s;
     $("video").srcObject = s;
-  }catch(e){ stopCam(); say("Camera unavailable. Allow camera access or use \"Take photo\"."); }
+  }catch(e){ stopCam(); say("Camera unavailable. Allow camera access, or upload an image."); }
 };
 $("closeCam").onclick = stopCam;
 $("menuBtn").onclick = () => $("menu").showModal();
 $("snap").onclick = () => {
   const v = $("video");
   if(!v.videoWidth) return;
-  scan(v, v.videoWidth, v.videoHeight);
+  // Unlock speech while this is still a tap
+  window.speechSynthesis?.speak(new SpeechSynthesisUtterance(" "));
+  scan(v, v.videoWidth, v.videoHeight, true);
   stopCam();
 };
-$("file").onchange = $("shot").onchange = e => {
+$("file").onchange = e => {
   const f = e.target.files[0];
   if(!f) return;
   const img = new Image();
@@ -214,7 +232,7 @@ $("file").onchange = $("shot").onchange = e => {
 };
 
 // 4. Identify the photo with Gemini
-async function scan(source, w, h){
+async function scan(source, w, h, voice){
   const c = document.createElement("canvas");
   const k = Math.min(1, 800 / Math.max(w,h));
   c.width = w*k; c.height = h*k;
@@ -243,7 +261,7 @@ async function scan(source, w, h){
     const found = all.find(p => clean(p.name) === clean(name));
     if(!found) return say("No match. Try a clearer, closer photo.");
     say("It looks like " + found.name + "!");
-    details(found.id, (form || "").trim().toLowerCase());
+    details(found.id, (form || "").trim().toLowerCase(), voice);
   }catch(e){ say("Scan failed. Check your internet and try again."); }
 }
 
